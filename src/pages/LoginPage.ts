@@ -1,6 +1,6 @@
 import { expect, Locator, Page } from '@playwright/test';
 import { BasePage } from './BasePage';
-import { AccountCredentials } from '../config/testData';
+import { AccountCredentials, testData } from '../config/testData';
 
 export class LoginPage extends BasePage {
   readonly heading: Locator;
@@ -27,9 +27,19 @@ export class LoginPage extends BasePage {
     await this.usernameInput.fill(credentials.email);
     await this.passwordInput.fill(credentials.password);
 
-    await Promise.all([
-      this.page.waitForURL((url) => !url.pathname.includes('/login'), { timeout: 30_000 }),
-      this.submitButton.click(),
-    ]);
+    const loginResponsePromise = this.page.waitForResponse(
+      (res) => res.url().includes(testData.api.loginPath) && res.request().method() === 'POST',
+      { timeout: 25_000 }
+    );
+
+    await this.submitButton.click();
+
+    const loginResponse = await loginResponsePromise;
+    expect(
+      loginResponse.status(),
+      `Oczekiwano poprawnego logowania (HTTP 200), otrzymano ${loginResponse.status()}`
+    ).toBe(200);
+
+    await this.page.waitForURL((url) => !url.pathname.includes('/login'), { timeout: 25_000 });
   }
 }

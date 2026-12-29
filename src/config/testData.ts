@@ -30,9 +30,29 @@ export const testData = {
   },
 
   prescription: {
+    category: 'Alergia',
+    drugName: 'Allertec',
+    drugSearchOptionPattern: /Allertec, Cetirizini dihydrochloridum, 10 mg, 30 tabl\./,
+    expectedPriceText: '59.00 PLN',
     paidOptionLabel: 'Umów za 59.00 PLN',
     freeOptionLabel: 'Umów za 0 PLN*',
     cancelOptionLabel: 'Anuluj',
+    summaryHeading: 'Twoja konsultacja z e-receptą',
+    pozOnboardingHeading: 'Zapisz się do naszej przychodni',
+    pozPersonalDataHeading: 'Uzupełnij dane',
     genericErrorText: 'Przepraszamy, coś poszło nie tak.',
+  },
+
+  payment: {
+    externalHostFragment: 'tpay.com',
+  },
+
+  api: {
+    loginPath: '/login-password-grant',
+    checkPricePath: '/api/v2/consultations/check-price',
+    consultationsPath: '/api/v2/consultations',
+    vpozDeclarationsPath: '/api/v2/vpoz/declarations',
+    termsPath: '/api/v2/terms/',
+    doctorsPath: '/api/v2/doctors/',
   },
 } as const;
