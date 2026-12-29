@@ -1,6 +1,10 @@
 import { expect, Locator, Page } from '@playwright/test';
 import { BasePage } from './BasePage';
 import { AccountCredentials, testData } from '../config/testData';
+import {
+  assertLoginAllowed,
+  markLoginFailedInCurrentRun,
+} from '../config/loginCircuitBreaker';
 
 export class LoginPage extends BasePage {
   readonly heading: Locator;
@@ -17,29 +21,43 @@ export class LoginPage extends BasePage {
   }
 
   async open(): Promise<void> {
+    assertLoginAllowed();
+    await this.registerUnexpectedDialogHandler();
     await this.goto('/pl');
     await expect(this.heading).toBeVisible();
     await this.acceptCookiesIfVisible();
   }
 
   async login(credentials: AccountCredentials): Promise<void> {
+    assertLoginAllowed();
     await expect(this.usernameInput).toBeVisible();
     await this.usernameInput.fill(credentials.email);
     await this.passwordInput.fill(credentials.password);
 
     const loginResponsePromise = this.page.waitForResponse(
-      (res) => res.url().includes(testData.api.loginPath) && res.request().method() === 'POST',
+      (res) =>
+        this.getPathname(res.url()).endsWith(testData.api.loginPath) &&
+        res.request().method() === 'POST',
       { timeout: 25_000 }
     );
 
-    await this.submitButton.click();
+    try {
+      await this.submitButton.click();
 
-    const loginResponse = await loginResponsePromise;
-    expect(
-      loginResponse.status(),
-      `Oczekiwano poprawnego logowania (HTTP 200), otrzymano ${loginResponse.status()}`
-    ).toBe(200);
+      const loginResponse = await loginResponsePromise;
+      if (loginResponse.status() !== 200) {
+        markLoginFailedInCurrentRun(`HTTP ${loginResponse.status()} z ${testData.api.loginPath}`);
+      }
+      expect(
+        loginResponse.status(),
+        `Oczekiwano poprawnego logowania (HTTP 200), otrzymano ${loginResponse.status()}`
+      ).toBe(200);
 
-    await this.page.waitForURL((url) => !url.pathname.includes('/login'), { timeout: 25_000 });
+      await this.page.waitForURL((url) => !url.pathname.includes('/login'), { timeout: 25_000 });
+      await this.dismissUnexpectedDialogsIfVisible();
+    } catch (error) {
+      markLoginFailedInCurrentRun(error instanceof Error ? error.message : 'Błąd logowania');
+      throw error;
+    }
   }
 }

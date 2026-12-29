@@ -6,29 +6,29 @@ export interface ConsultationItem {
   id: string;
   status: string;
   type: string;
-  cost?: string;
+  cost?: string | number;
+  is_payed?: boolean;
+  drugNames?: string[];
+}
+
+export interface PlannedConsultationsSnapshot {
+  items: ConsultationItem[];
+  apiOrigin: string;
+  authHeader: string;
 }
 
 export class ConsultationsPage extends BasePage {
   readonly bookButton: Locator;
   readonly prescriptionMenuOption: Locator;
-  readonly consultationsNavLink: Locator;
-  readonly confirmCancelButton: Locator;
 
   constructor(page: Page) {
     super(page);
     this.bookButton = page.getByRole('button', { name: 'Umów się' });
     this.prescriptionMenuOption = page.locator('[id="consultationNestedMenu:prescriptionHeader"]');
-    this.consultationsNavLink = page.getByRole('link', { name: 'Konsultacje' });
-    this.confirmCancelButton = page.getByRole('button', { name: 'Tak, odwołuję' });
-  }
-
-  async open(): Promise<void> {
-    await this.goto('/pl');
-    await expect(this.bookButton).toBeVisible({ timeout: 20_000 });
   }
 
   async startPrescriptionConsultation(): Promise<void> {
+    await this.dismissUnexpectedDialogsIfVisible();
     await expect(this.bookButton).toBeVisible({ timeout: 20_000 });
     await this.bookButton.click();
     await expect(this.prescriptionMenuOption).toBeVisible({ timeout: 10_000 });
@@ -36,12 +36,12 @@ export class ConsultationsPage extends BasePage {
   }
 
   /**
-   * Pobiera listę aktywnych (zaplanowanych) konsultacji z API aplikacji z użyciem bieżącej sesji.
+   * Przechodzi na stronę "Konsultacje" (/pl) i weryfikuje poprawność odpowiedzi API GET /consultations?status=planned.
    */
-  async fetchPlannedConsultations(): Promise<ConsultationItem[]> {
+  async openAndFetchPlannedConsultations(): Promise<PlannedConsultationsSnapshot> {
     const responsePromise = this.page.waitForResponse(
       (res) =>
-        res.url().includes(testData.api.consultationsPath) &&
+        this.getPathname(res.url()) === testData.api.consultationsPath &&
         res.url().includes('status=planned') &&
         res.url().includes('limit=999') &&
         res.request().method() === 'GET',
@@ -50,71 +50,83 @@ export class ConsultationsPage extends BasePage {
 
     await this.goto('/pl');
     await expect(this.bookButton).toBeVisible({ timeout: 20_000 });
+    await this.dismissUnexpectedDialogsIfVisible();
 
     const response = await responsePromise;
     expect(response.status()).toBe(200);
     const json = (await response.json()) as { items?: ConsultationItem[] };
-    return json.items ?? [];
+    const authHeader =
+      (await response.request().headerValue('x-authorization')) ??
+      (await response.request().headerValue('authorization')) ??
+      '';
+
+    return {
+      items: json.items ?? [],
+      apiOrigin: new URL(response.url()).origin,
+      authHeader,
+    };
   }
 
   /**
-   * Weryfikuje, że dana konsultacja widnieje jako aktywna na stronie "Konsultacje".
+   * Weryfikuje na stronie "Konsultacje" obecność konkretnej konsultacji po jej unikalnym ID i polach z API.
    */
-  async expectConsultationActive(consultationId: string, expectedDrugName?: string): Promise<void> {
-    const planned = await this.fetchPlannedConsultations();
-    const match = planned.find((item) => item.id === consultationId);
+  async verifyConsultationInPlannedList(
+    consultationId: string,
+    expectedDrugName: string
+  ): Promise<void> {
+    const { items } = await this.openAndFetchPlannedConsultations();
+    const match = items.find((item) => item.id === consultationId);
+
     expect(
       match,
       `Konsultacja ${consultationId} powinna być obecna na liście zaplanowanych konsultacji`
     ).toBeDefined();
+    expect(match!.status).toBe('Zarezerwowana');
+    expect(match!.is_payed).toBe(false);
+    expect(Number(match!.cost)).toBe(Number(testData.prescription.expectedPrice));
+
+    if (Array.isArray(match!.drugNames)) {
+      expect(match!.drugNames.some((drug) => drug.includes(expectedDrugName))).toBe(true);
+    }
 
     await expect(this.page.getByText('Wkrótce', { exact: true })).toBeVisible();
-    await expect(this.page.getByText('Nieopłacona', { exact: true }).first()).toBeVisible();
-    if (expectedDrugName) {
-      await expect(this.page.getByText(new RegExp(expectedDrugName)).first()).toBeVisible();
-    }
   }
 
   /**
-   * Anuluje wyłącznie konsultację o wskazanym ID na stronie "Konsultacje"
-   * (bezpieczne dla środowiska współdzielonego z innymi kandydatami).
+   * Bezpiecznie anuluje wyłącznie konsultację o wskazanym ID przez DELETE /api/v2/consultations/{id}
+   * z wykorzystaniem przechwyconego nagłówka sesji (x-authorization) i pełnego URL API (.telemedi.co).
    */
-  async cancelConsultationById(consultationId: string): Promise<void> {
-    for (let attempt = 0; attempt < 2; attempt++) {
-      const planned = await this.fetchPlannedConsultations();
-      const targetIndex = planned.findIndex((item) => item.id === consultationId);
-      if (targetIndex === -1) {
-        return;
-      }
-
-      const cancelButtons = this.page.getByRole('button', { name: 'Anuluj' });
-      await expect(cancelButtons.first()).toBeVisible({ timeout: 15_000 });
-      const btnCount = await cancelButtons.count();
-      expect(
-        targetIndex,
-        `Nie znaleziono przycisku Anuluj dla konsultacji ${consultationId} (indeks ${targetIndex}, liczba przycisków ${btnCount})`
-      ).toBeLessThan(btnCount);
-
-      const deletePromise = this.page.waitForResponse(
-        (res) =>
-          res.url().includes(`${testData.api.consultationsPath}/`) &&
-          res.request().method() === 'DELETE',
-        { timeout: 20_000 }
+  async cancelConsultationByApi(
+    consultationId: string,
+    apiOrigin: string,
+    authHeader: string
+  ): Promise<void> {
+    if (!authHeader) {
+      throw new Error(
+        `Brak nagłówka autoryzacji do anulowania konsultacji ${consultationId}.`
       );
-
-      await cancelButtons.nth(targetIndex).click();
-      await expect(this.confirmCancelButton).toBeVisible({ timeout: 10_000 });
-      await this.confirmCancelButton.click();
-
-      const deleteRes = await deletePromise;
-      expect(deleteRes.status()).toBe(200);
-
-      if (deleteRes.url().includes(consultationId)) {
-        break;
-      }
     }
 
-    const remaining = await this.fetchPlannedConsultations();
-    expect(remaining.some((item) => item.id === consultationId)).toBe(false);
+    const headers = { 'x-authorization': authHeader };
+    const consultationUrl = `${apiOrigin}${testData.api.consultationsPath}/${consultationId}`;
+
+    const deleteRes = await this.page.request.delete(consultationUrl, { headers });
+    expect(
+      deleteRes.status(),
+      `Anulowanie konsultacji ${consultationId} powinno zwrócić HTTP 200, otrzymano ${deleteRes.status()}`
+    ).toBe(200);
+
+    const plannedRes = await this.page.request.get(
+      `${apiOrigin}${testData.api.consultationsPath}?sort=ASC&status=planned&limit=999&lang=pl`,
+      { headers }
+    );
+    expect(plannedRes.status()).toBe(200);
+    const plannedJson = (await plannedRes.json()) as { items?: ConsultationItem[] };
+    const remainingIds = (plannedJson.items ?? []).map((item) => item.id);
+
+    expect(
+      remainingIds.includes(consultationId),
+      `Konsultacja ${consultationId} nadal widnieje na liście planned po anulowaniu`
+    ).toBe(false);
   }
 }

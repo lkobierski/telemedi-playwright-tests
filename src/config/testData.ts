@@ -9,10 +9,8 @@ export interface AccountCredentials {
 }
 
 export const testData = {
-  baseUrl: process.env.BASE_URL || 'https://testyautomatyczne.telemedi.com',
-
   /**
-   * Pobiera dane logowania do wspólnego konta testowego z pliku .env.
+   * Pobiera dane logowania do wspólnego konta testowego z pliku .env lub zmiennych środowiskowych CI.
    * Rzuca jawny błąd przed próbą logowania, aby uniknąć nieudanych prób (limit 5 prób blokuje konto).
    */
   getCredentials(): AccountCredentials {
@@ -21,8 +19,8 @@ export const testData = {
 
     if (!email || !password) {
       throw new Error(
-        'Brak TELEMEDI_EMAIL lub TELEMEDI_PASSWORD w pliku .env. ' +
-          'Uzupełnij dane wspólnego konta w .env przed uruchomieniem testów.'
+        'Brak TELEMEDI_EMAIL lub TELEMEDI_PASSWORD w pliku .env / zmiennych środowiskowych. ' +
+          'Uzupełnij dane wspólnego konta przed uruchomieniem testów.'
       );
     }
 
@@ -33,7 +31,7 @@ export const testData = {
     category: 'Alergia',
     drugName: 'Allertec',
     drugSearchOptionPattern: /Allertec, Cetirizini dihydrochloridum, 10 mg, 30 tabl\./,
-    expectedPriceText: '59.00 PLN',
+    expectedPrice: '59.00',
     paidOptionLabel: 'Umów za 59.00 PLN',
     freeOptionLabel: 'Umów za 0 PLN*',
     cancelOptionLabel: 'Anuluj',
@@ -43,6 +41,15 @@ export const testData = {
     genericErrorText: 'Przepraszamy, coś poszło nie tak.',
   },
 
+  patientProfileFallback: [
+    { selector: 'input[name="firstName"]', value: 'Test' },
+    { selector: 'input[name="lastName"]', value: 'Tester' },
+    { selector: 'input[name="address[street]"]', value: 'Testowa 32' },
+    { selector: 'input[name="address[houseNumber]"]', value: '3' },
+    { selector: 'input[name="address[postalCode]"]', value: '00-000' },
+    { selector: 'input[name="address[city]"]', value: 'Testowa' },
+  ],
+
   payment: {
     externalHostFragment: 'tpay.com',
   },
@@ -51,8 +58,11 @@ export const testData = {
     loginPath: '/login-password-grant',
     checkPricePath: '/api/v2/consultations/check-price',
     consultationsPath: '/api/v2/consultations',
+    eprescriptionAddPath: '/api/v2/eprescription/add',
+    paymentPathFragment: '/payment/',
     vpozDeclarationsPath: '/api/v2/vpoz/declarations',
-    termsPath: '/api/v2/terms/',
-    doctorsPath: '/api/v2/doctors/',
+    patientsPathPrefix: '/api/v2/patients/',
+    termsPathPrefix: '/api/v2/terms/',
+    doctorsPathPrefix: '/api/v2/doctors/',
   },
 } as const;

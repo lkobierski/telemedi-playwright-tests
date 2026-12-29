@@ -7,6 +7,7 @@ dotenv.config({ path: path.resolve(__dirname, '.env') });
 export default defineConfig({
   testDir: './tests',
   testMatch: /.*\.spec\.ts/,
+  globalSetup: require.resolve('./src/config/globalSetup'),
   fullyParallel: false,
   // Współdzielone konto testowe: 1 worker zapobiega kolizjom sesji i rezerwacji
   workers: 1,
@@ -23,6 +24,7 @@ export default defineConfig({
   use: {
     baseURL: process.env.BASE_URL || 'https://testyautomatyczne.telemedi.com',
     locale: 'pl-PL',
+    timezoneId: 'Europe/Warsaw',
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
     video: 'retain-on-failure',
