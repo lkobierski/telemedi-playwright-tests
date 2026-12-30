@@ -51,9 +51,11 @@ export const testData = {
   ],
 
   remoteConsultation: {
+    whitespaceVoucherCode: '   ',
     invalidVoucherCode: 'QA-NONEXISTENT-VOUCHER',
     genericVoucherErrorText: 'Coś poszło nie tak, spróbuj ponownie później.',
-    expectedVoucherValidationPattern: /niepoprawn|nie istnieje|błędn|nieprawidłow|nieaktywn|nieważn|zły kod/i,
+    expectedVoucherValidationPattern:
+      /niepoprawn|nie istnieje|błędn|nieprawidłow|nieaktywn|nieważn|zły kod|wymagan|wpisz|podaj|puste/i,
   },
 
   payment: {

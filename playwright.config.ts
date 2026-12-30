@@ -8,6 +8,7 @@ export default defineConfig({
   testDir: './tests',
   testMatch: /.*\.spec\.ts/,
   globalSetup: require.resolve('./src/config/globalSetup'),
+  forbidOnly: !!process.env.CI,
   fullyParallel: false,
   // Współdzielone konto testowe: 1 worker zapobiega kolizjom sesji i rezerwacji
   workers: 1,

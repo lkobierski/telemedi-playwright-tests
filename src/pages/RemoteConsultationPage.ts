@@ -11,6 +11,7 @@ export class RemoteConsultationPage extends BasePage {
   readonly addVoucherTrigger: Locator;
   readonly voucherInput: Locator;
   readonly applyVoucherButton: Locator;
+  readonly voucherErrorMessage: Locator;
   readonly genericVoucherError: Locator;
 
   constructor(page: Page) {
@@ -24,9 +25,12 @@ export class RemoteConsultationPage extends BasePage {
     this.addVoucherTrigger = page.getByText('Dodaj kod rabatowy', { exact: true });
     this.voucherInput = page.locator('input[name="voucher"]');
     this.applyVoucherButton = page.getByRole('button', { name: 'Zrealizuj' });
-    this.genericVoucherError = page.getByText(testData.remoteConsultation.genericVoucherErrorText, {
-      exact: true,
-    });
+    this.voucherErrorMessage = page.locator('.fk-voucher-wrapper .fk-input__information-text--error');
+    this.genericVoucherError = page
+      .locator('#telemedico-widget')
+      .getByText(testData.remoteConsultation.genericVoucherErrorText, {
+        exact: true,
+      });
   }
 
   async expectBookingWidgetVisible(): Promise<void> {
@@ -97,25 +101,54 @@ export class RemoteConsultationPage extends BasePage {
   }
 
   /**
-   * Rozwija sekcję "Dodaj kod rabatowy", wpisuje kod i wysyła POST /api/v2/assign-voucher.
+   * Rozwija sekcję "Dodaj kod rabatowy" (jeśli zwinięta), wpisuje kod i klika "Zrealizuj".
+   * Zwraca kod HTTP z POST /api/v2/assign-voucher lub null, jeśli walidacja po stronie klienta zablokowała wysyłkę.
    */
-  async submitVoucherCode(code: string): Promise<number> {
-    await this.addVoucherTrigger.click();
+  async submitVoucherCode(code: string): Promise<number | null> {
+    if (!(await this.voucherInput.isVisible())) {
+      await this.addVoucherTrigger.click();
+    }
+
     await expect(this.voucherInput).toBeVisible({ timeout: 10_000 });
     await expect(this.voucherInput).toBeEnabled({ timeout: 10_000 });
+    // Wyczyszczenie pola resetuje ewentualny poprzedni komunikat błędu w react-hook-form przed kolejną próbą
+    await this.voucherInput.fill('');
+    await expect(this.voucherErrorMessage).toBeHidden({ timeout: 5_000 });
+
     await this.voucherInput.fill(code);
     await expect(this.voucherInput).toHaveValue(code);
     await expect(this.applyVoucherButton).toBeEnabled({ timeout: 10_000 });
 
-    const assignResponsePromise = this.page.waitForResponse(
-      (res) =>
-        this.getPathname(res.url()) === testData.api.assignVoucherPath &&
-        res.request().method() === 'POST',
-      { timeout: 20_000 }
-    );
+    const assignRequestPromise = this.page
+      .waitForRequest(
+        (req) =>
+          this.getPathname(req.url()) === testData.api.assignVoucherPath &&
+          req.method() === 'POST',
+        { timeout: 1_500 }
+      )
+      .catch(() => null);
+
+    const assignResponsePromise = this.page
+      .waitForResponse(
+        (res) =>
+          this.getPathname(res.url()) === testData.api.assignVoucherPath &&
+          res.request().method() === 'POST',
+        { timeout: 20_000 }
+      )
+      .catch(() => null);
 
     await this.applyVoucherButton.click();
+
+    const sentRequest = await assignRequestPromise;
+    if (!sentRequest) {
+      return null;
+    }
+
     const assignRes = await assignResponsePromise;
-    return assignRes.status();
+    expect(
+      assignRes,
+      'Wysłano POST /api/v2/assign-voucher, ale nie otrzymano odpowiedzi HTTP w oczekiwanym czasie'
+    ).not.toBeNull();
+    return assignRes!.status();
   }
 }

@@ -235,7 +235,7 @@ test.describe('Telemedi - E2E i regresja', () => {
   });
 
   test.describe('Wizyta zdalna', () => {
-    test('@known-bug nieistniejący kod rabatowy powinien pokazać walidację kodu zamiast ogólnego błędu', async ({
+    test('@known-bug błędny lub nieistniejący kod rabatowy powinien pokazać walidację kodu zamiast 500 i błędu ogólnego', async ({
       page,
     }) => {
       const credentials = testData.getCredentials();
@@ -243,10 +243,16 @@ test.describe('Telemedi - E2E i regresja', () => {
       const consultationsPage = new ConsultationsPage(page);
       const remoteConsultationPage = new RemoteConsultationPage(page);
 
-      const voucherConsoleErrors: string[] = [];
+      const unhandledVoucherErrors: string[] = [];
       const onConsole = (msg: { type: () => string; text: () => string }) => {
-        if (msg.type() === 'error' && msg.text().includes('Assign voucher failure')) {
-          voucherConsoleErrors.push(msg.text());
+        if (msg.type() !== 'error') {
+          return;
+        }
+        const text = msg.text();
+        // Ignorujemy "Assign voucher failure - invalid code:", ponieważ widget.js loguje ten wariant
+        // również przy obsłużonym błędzie walidacji ("Niepoprawny kod vouchera" -> wq).
+        if (text.includes('Assign voucher failure:') || text.includes('AssignVoucherFailureError')) {
+          unhandledVoucherErrors.push(text);
         }
       };
       page.on('console', onConsole);
@@ -267,25 +273,43 @@ test.describe('Telemedi - E2E i regresja', () => {
           await remoteConsultationPage.openFirstAvailableSlotSummary();
         });
 
-        await test.step('Wysłanie nieistniejącego kodu rabatowego i weryfikacja obsługi błędu', async () => {
+        await test.step('Wysłanie kodu z samych spacji i weryfikacja braku HTTP 500 oraz błędu ogólnego', async () => {
           const status = await remoteConsultationPage.submitVoucherCode(
-            testData.remoteConsultation.invalidVoucherCode
+            testData.remoteConsultation.whitespaceVoucherCode
           );
-          expect(status).toBe(400);
+          // Dziś POST /api/v2/assign-voucher zwraca HTTP 500; po poprawce dopuszczalna jest walidacja klienta (null) lub status 4xx (400/404/422)
+          if (status !== null) {
+            expect(status, 'Kod rabatowy złożony ze spacji nie powinien powodować błędu 5xx ani 2xx').toBeGreaterThanOrEqual(400);
+            expect(status, 'Kod rabatowy złożony ze spacji nie powinien zwracać HTTP 500').toBeLessThan(500);
+          }
 
-          // Dziś test celowo świeci na czerwono: widżet nie rozpoznaje "The code ... does not exist.",
-          // loguje błąd do konsoli i wyświetla ogólny komunikat "Coś poszło nie tak, spróbuj ponownie później."
           await expect(
             remoteConsultationPage.genericVoucherError,
             'Zamiast komunikatu walidacji kodu wyświetlono ogólny błąd systemowy'
           ).toBeHidden({ timeout: 5_000 });
+          await expect(remoteConsultationPage.voucherErrorMessage).toBeVisible({ timeout: 5_000 });
+          await expect(remoteConsultationPage.voucherErrorMessage).toHaveText(
+            testData.remoteConsultation.expectedVoucherValidationPattern
+          );
+        });
+
+        await test.step('Wysłanie nieistniejącego kodu rabatowego i weryfikacja komunikatu walidacji', async () => {
+          const status = await remoteConsultationPage.submitVoucherCode(
+            testData.remoteConsultation.invalidVoucherCode
+          );
+          expect(status, 'Nieistniejący kod powinien zostać zweryfikowany przez API').not.toBeNull();
+          expect(status!, 'Nieistniejący kod powinien zwrócić błąd klienta 4xx').toBeGreaterThanOrEqual(400);
+          expect(status!, 'Nieistniejący kod nie powinien zwracać błędu serwera 5xx').toBeLessThan(500);
+
           await expect(
-            page
-              .locator('#telemedico-widget')
-              .getByText(testData.remoteConsultation.expectedVoucherValidationPattern)
-              .first()
-          ).toBeVisible({ timeout: 5_000 });
-          expect(voucherConsoleErrors).toEqual([]);
+            remoteConsultationPage.genericVoucherError,
+            'Zamiast komunikatu walidacji kodu wyświetlono ogólny błąd systemowy'
+          ).toBeHidden({ timeout: 5_000 });
+          await expect(remoteConsultationPage.voucherErrorMessage).toBeVisible({ timeout: 5_000 });
+          await expect(remoteConsultationPage.voucherErrorMessage).toHaveText(
+            testData.remoteConsultation.expectedVoucherValidationPattern
+          );
+          expect(unhandledVoucherErrors).toEqual([]);
           guard.assertNoBookingCalls();
         });
       } finally {
