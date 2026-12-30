@@ -5,6 +5,7 @@ import {
   CreatedConsultationRef,
   LoginPage,
   PrescriptionPage,
+  RemoteConsultationPage,
 } from '../src/pages';
 
 interface UnexpectedBookingGuard {
@@ -86,7 +87,7 @@ function attachUnexpectedBookingGuard(
   };
 }
 
-test.describe('Telemedi - umawianie konsultacji z receptą', () => {
+test.describe('Telemedi - E2E i regresja', () => {
   let createdConsultation: CreatedConsultationRef | null = null;
 
   test.beforeEach(() => {
@@ -103,71 +104,22 @@ test.describe('Telemedi - umawianie konsultacji z receptą', () => {
     await consultationsPage.cancelConsultationByApi(id, apiOrigin, authHeader);
   });
 
-  test('opcja "Umów za 59.00 PLN" przekazuje płatność do operatora i tworzy aktywną konsultację (z anulowaniem po teście)', async ({
-    page,
-  }) => {
-    const credentials = testData.getCredentials();
-    const loginPage = new LoginPage(page);
-    const consultationsPage = new ConsultationsPage(page);
-    const prescriptionPage = new PrescriptionPage(page);
+  test.describe('Konsultacja z receptą', () => {
+    test('opcja "Umów za 59.00 PLN" przekazuje płatność do operatora i tworzy aktywną konsultację (z anulowaniem po teście)', async ({
+      page,
+    }) => {
+      const credentials = testData.getCredentials();
+      const loginPage = new LoginPage(page);
+      const consultationsPage = new ConsultationsPage(page);
+      const prescriptionPage = new PrescriptionPage(page);
 
-    await test.step('Logowanie na wspólne konto testowe', async () => {
-      await loginPage.open();
-      await loginPage.login(credentials);
-      await expect(consultationsPage.bookButton).toBeVisible({ timeout: 20_000 });
-    });
-
-    await test.step('Przejście do formularza recepty i wybór leku', async () => {
-      prescriptionPage.startSlotHydrationTracking();
-      await consultationsPage.startPrescriptionConsultation();
-      await prescriptionPage.selectDrugByCategory(
-        testData.prescription.category,
-        testData.prescription.drugName
-      );
-      await prescriptionPage.acceptAllAgreements();
-    });
-
-    await test.step('Wybór opcji "Umów za 59.00 PLN" i zatrzymanie na przekazaniu do Tpay', async () => {
-      const booking = await prescriptionPage.bookPaidAndWaitForPaymentHandoff((ref) => {
-        createdConsultation = ref;
+      await test.step('Logowanie na wspólne konto testowe', async () => {
+        await loginPage.open();
+        await loginPage.login(credentials);
+        await expect(consultationsPage.bookButton).toBeVisible({ timeout: 20_000 });
       });
-      expect(booking.paymentRedirectUrl).toContain(testData.payment.externalHostFragment);
-    });
 
-    await test.step('Weryfikacja aktywnej konsultacji na "Konsultacje" i bezpieczne anulowanie po ID', async () => {
-      await consultationsPage.verifyConsultationInPlannedList(
-        createdConsultation!.id,
-        testData.prescription.drugName
-      );
-      await consultationsPage.cancelConsultationByApi(
-        createdConsultation!.id,
-        createdConsultation!.apiOrigin,
-        createdConsultation!.authHeader
-      );
-      createdConsultation = null;
-    });
-  });
-
-  test('opcja "Umów za 0 PLN*" po potwierdzeniu danych wyświetla stronę błędu i nie tworzy konsultacji ani przekierowania do płatności', async ({
-    page,
-  }) => {
-    const credentials = testData.getCredentials();
-    const loginPage = new LoginPage(page);
-    const consultationsPage = new ConsultationsPage(page);
-    const prescriptionPage = new PrescriptionPage(page);
-
-    await test.step('Logowanie na wspólne konto testowe', async () => {
-      await loginPage.open();
-      await loginPage.login(credentials);
-      await expect(consultationsPage.bookButton).toBeVisible({ timeout: 20_000 });
-    });
-
-    const guard = attachUnexpectedBookingGuard(page, (ref) => {
-      createdConsultation = ref;
-    });
-
-    try {
-      await test.step('Wybór leku i uruchomienie opcji "Umów za 0 PLN*"', async () => {
+      await test.step('Przejście do formularza recepty i wybór leku', async () => {
         prescriptionPage.startSlotHydrationTracking();
         await consultationsPage.startPrescriptionConsultation();
         await prescriptionPage.selectDrugByCategory(
@@ -177,57 +129,169 @@ test.describe('Telemedi - umawianie konsultacji z receptą', () => {
         await prescriptionPage.acceptAllAgreements();
       });
 
-      await test.step('Potwierdzenie danych osobowych i weryfikacja strony błędu', async () => {
-        await prescriptionPage.attemptFreePozBookingAndExpectError();
-        guard.assertNoBookingCalls();
+      await test.step('Wybór opcji "Umów za 59.00 PLN" i zatrzymanie na przekazaniu do Tpay', async () => {
+        const booking = await prescriptionPage.bookPaidAndWaitForPaymentHandoff((ref) => {
+          createdConsultation = ref;
+        });
+        expect(booking.paymentRedirectUrl).toContain(testData.payment.externalHostFragment);
       });
 
-      await test.step('Weryfikacja poprawnego działania strony "Konsultacje"', async () => {
-        await consultationsPage.openAndFetchPlannedConsultations();
-      });
-    } finally {
-      guard.detach();
-    }
-  });
-
-  test('opcja "Anuluj" na podsumowaniu leku cofa do wyszukiwarki bez rezerwacji i płatności', async ({
-    page,
-  }) => {
-    const credentials = testData.getCredentials();
-    const loginPage = new LoginPage(page);
-    const consultationsPage = new ConsultationsPage(page);
-    const prescriptionPage = new PrescriptionPage(page);
-
-    await test.step('Logowanie na wspólne konto testowe', async () => {
-      await loginPage.open();
-      await loginPage.login(credentials);
-      await expect(consultationsPage.bookButton).toBeVisible({ timeout: 20_000 });
-    });
-
-    const guard = attachUnexpectedBookingGuard(page, (ref) => {
-      createdConsultation = ref;
-    });
-
-    try {
-      await test.step('Wybór leku przez wyszukiwarkę i anulowanie w podsumowaniu', async () => {
-        prescriptionPage.startSlotHydrationTracking();
-        await consultationsPage.startPrescriptionConsultation();
-        await prescriptionPage.selectDrugViaSearch(
-          testData.prescription.drugName,
-          testData.prescription.drugSearchOptionPattern,
+      await test.step('Weryfikacja aktywnej konsultacji na "Konsultacje" i bezpieczne anulowanie po ID', async () => {
+        await consultationsPage.verifyConsultationInPlannedList(
+          createdConsultation!.id,
           testData.prescription.drugName
         );
-        await prescriptionPage.cancelSummary();
-        expect(getSafePathname(page.url())).toBe('/pl/make-prescription-consultation');
-        expect(page.url()).not.toContain(testData.payment.externalHostFragment);
-        guard.assertNoBookingCalls();
+        await consultationsPage.cancelConsultationByApi(
+          createdConsultation!.id,
+          createdConsultation!.apiOrigin,
+          createdConsultation!.authHeader
+        );
+        createdConsultation = null;
+      });
+    });
+
+    test('opcja "Umów za 0 PLN*" po potwierdzeniu danych wyświetla stronę błędu i nie tworzy konsultacji ani przekierowania do płatności', async ({
+      page,
+    }) => {
+      const credentials = testData.getCredentials();
+      const loginPage = new LoginPage(page);
+      const consultationsPage = new ConsultationsPage(page);
+      const prescriptionPage = new PrescriptionPage(page);
+
+      await test.step('Logowanie na wspólne konto testowe', async () => {
+        await loginPage.open();
+        await loginPage.login(credentials);
+        await expect(consultationsPage.bookButton).toBeVisible({ timeout: 20_000 });
       });
 
-      await test.step('Weryfikacja poprawnego działania strony "Konsultacje"', async () => {
-        await consultationsPage.openAndFetchPlannedConsultations();
+      const guard = attachUnexpectedBookingGuard(page, (ref) => {
+        createdConsultation = ref;
       });
-    } finally {
-      guard.detach();
-    }
+
+      try {
+        await test.step('Wybór leku i uruchomienie opcji "Umów za 0 PLN*"', async () => {
+          prescriptionPage.startSlotHydrationTracking();
+          await consultationsPage.startPrescriptionConsultation();
+          await prescriptionPage.selectDrugByCategory(
+            testData.prescription.category,
+            testData.prescription.drugName
+          );
+          await prescriptionPage.acceptAllAgreements();
+        });
+
+        await test.step('Potwierdzenie danych osobowych i weryfikacja strony błędu', async () => {
+          await prescriptionPage.attemptFreePozBookingAndExpectError();
+          guard.assertNoBookingCalls();
+        });
+
+        await test.step('Weryfikacja poprawnego działania strony "Konsultacje"', async () => {
+          await consultationsPage.openAndFetchPlannedConsultations();
+        });
+      } finally {
+        guard.detach();
+      }
+    });
+
+    test('opcja "Anuluj" na podsumowaniu leku cofa do wyszukiwarki bez rezerwacji i płatności', async ({
+      page,
+    }) => {
+      const credentials = testData.getCredentials();
+      const loginPage = new LoginPage(page);
+      const consultationsPage = new ConsultationsPage(page);
+      const prescriptionPage = new PrescriptionPage(page);
+
+      await test.step('Logowanie na wspólne konto testowe', async () => {
+        await loginPage.open();
+        await loginPage.login(credentials);
+        await expect(consultationsPage.bookButton).toBeVisible({ timeout: 20_000 });
+      });
+
+      const guard = attachUnexpectedBookingGuard(page, (ref) => {
+        createdConsultation = ref;
+      });
+
+      try {
+        await test.step('Wybór leku przez wyszukiwarkę i anulowanie w podsumowaniu', async () => {
+          prescriptionPage.startSlotHydrationTracking();
+          await consultationsPage.startPrescriptionConsultation();
+          await prescriptionPage.selectDrugViaSearch(
+            testData.prescription.drugName,
+            testData.prescription.drugSearchOptionPattern,
+            testData.prescription.drugName
+          );
+          await prescriptionPage.cancelSummary();
+          expect(getSafePathname(page.url())).toBe('/pl/make-prescription-consultation');
+          expect(page.url()).not.toContain(testData.payment.externalHostFragment);
+          guard.assertNoBookingCalls();
+        });
+
+        await test.step('Weryfikacja poprawnego działania strony "Konsultacje"', async () => {
+          await consultationsPage.openAndFetchPlannedConsultations();
+        });
+      } finally {
+        guard.detach();
+      }
+    });
+  });
+
+  test.describe('Wizyta zdalna', () => {
+    test('@known-bug nieistniejący kod rabatowy powinien pokazać walidację kodu zamiast ogólnego błędu', async ({
+      page,
+    }) => {
+      const credentials = testData.getCredentials();
+      const loginPage = new LoginPage(page);
+      const consultationsPage = new ConsultationsPage(page);
+      const remoteConsultationPage = new RemoteConsultationPage(page);
+
+      const voucherConsoleErrors: string[] = [];
+      const onConsole = (msg: { type: () => string; text: () => string }) => {
+        if (msg.type() === 'error' && msg.text().includes('Assign voucher failure')) {
+          voucherConsoleErrors.push(msg.text());
+        }
+      };
+      page.on('console', onConsole);
+
+      const guard = attachUnexpectedBookingGuard(page, (ref) => {
+        createdConsultation = ref;
+      });
+
+      try {
+        await test.step('Logowanie na konto testowe', async () => {
+          await loginPage.open();
+          await loginPage.login(credentials);
+          await expect(consultationsPage.bookButton).toBeVisible({ timeout: 20_000 });
+        });
+
+        await test.step('Przejście do podsumowania usługi w "Wizyta zdalna"', async () => {
+          await consultationsPage.startRemoteConsultation();
+          await remoteConsultationPage.openFirstAvailableSlotSummary();
+        });
+
+        await test.step('Wysłanie nieistniejącego kodu rabatowego i weryfikacja obsługi błędu', async () => {
+          const status = await remoteConsultationPage.submitVoucherCode(
+            testData.remoteConsultation.invalidVoucherCode
+          );
+          expect(status).toBe(400);
+
+          // Dziś test celowo świeci na czerwono: widżet nie rozpoznaje "The code ... does not exist.",
+          // loguje błąd do konsoli i wyświetla ogólny komunikat "Coś poszło nie tak, spróbuj ponownie później."
+          await expect(
+            remoteConsultationPage.genericVoucherError,
+            'Zamiast komunikatu walidacji kodu wyświetlono ogólny błąd systemowy'
+          ).toBeHidden({ timeout: 5_000 });
+          await expect(
+            page
+              .locator('#telemedico-widget')
+              .getByText(testData.remoteConsultation.expectedVoucherValidationPattern)
+              .first()
+          ).toBeVisible({ timeout: 5_000 });
+          expect(voucherConsoleErrors).toEqual([]);
+          guard.assertNoBookingCalls();
+        });
+      } finally {
+        page.off('console', onConsole);
+        guard.detach();
+      }
+    });
   });
 });

@@ -50,6 +50,12 @@ export const testData = {
     { selector: 'input[name="address[city]"]', value: 'Testowa' },
   ],
 
+  remoteConsultation: {
+    invalidVoucherCode: 'QA-NONEXISTENT-VOUCHER',
+    genericVoucherErrorText: 'Coś poszło nie tak, spróbuj ponownie później.',
+    expectedVoucherValidationPattern: /niepoprawn|nie istnieje|błędn|nieprawidłow|nieaktywn|nieważn|zły kod/i,
+  },
+
   payment: {
     externalHostFragment: 'tpay.com',
   },
@@ -59,6 +65,7 @@ export const testData = {
     checkPricePath: '/api/v2/consultations/check-price',
     consultationsPath: '/api/v2/consultations',
     eprescriptionAddPath: '/api/v2/eprescription/add',
+    assignVoucherPath: '/api/v2/assign-voucher',
     paymentPathFragment: '/payment/',
     vpozDeclarationsPath: '/api/v2/vpoz/declarations',
     patientsPathPrefix: '/api/v2/patients/',

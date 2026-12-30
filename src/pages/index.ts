@@ -10,3 +10,4 @@ export {
   type CreatedConsultationRef,
   type PaidBookingResult,
 } from './PrescriptionPage';
+export { RemoteConsultationPage } from './RemoteConsultationPage';

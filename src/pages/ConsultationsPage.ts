@@ -20,11 +20,15 @@ export interface PlannedConsultationsSnapshot {
 export class ConsultationsPage extends BasePage {
   readonly bookButton: Locator;
   readonly prescriptionMenuOption: Locator;
+  readonly remoteConsultationMenuOption: Locator;
 
   constructor(page: Page) {
     super(page);
     this.bookButton = page.getByRole('button', { name: 'Umów się' });
     this.prescriptionMenuOption = page.locator('[id="consultationNestedMenu:prescriptionHeader"]');
+    this.remoteConsultationMenuOption = page.locator(
+      '[id="consultationNestedMenu:remoteConsultationHeader"]'
+    );
   }
 
   async startPrescriptionConsultation(): Promise<void> {
@@ -33,6 +37,14 @@ export class ConsultationsPage extends BasePage {
     await this.bookButton.click();
     await expect(this.prescriptionMenuOption).toBeVisible({ timeout: 10_000 });
     await this.prescriptionMenuOption.click();
+  }
+
+  async startRemoteConsultation(): Promise<void> {
+    await this.dismissUnexpectedDialogsIfVisible();
+    await expect(this.bookButton).toBeVisible({ timeout: 20_000 });
+    await this.bookButton.click();
+    await expect(this.remoteConsultationMenuOption).toBeVisible({ timeout: 10_000 });
+    await this.remoteConsultationMenuOption.click();
   }
 
   /**
