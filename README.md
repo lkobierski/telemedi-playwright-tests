@@ -26,4 +26,4 @@ npm run test:ci         # bramka CI pomijająca @known-bug (--grep-invert @known
 
 ## Znany błąd (`@known-bug` — ma prawo failować) i spójność z CI
 - Test `@known-bug błędny lub nieistniejący kod rabatowy powinien pokazać walidację kodu zamiast 500 i błędu ogólnego` w `tests/l_kobierski_test.spec.ts` celowo **świeci na czerwono** w `npm test` i ma prawo failować do czasu naprawy `POST /api/v2/assign-voucher` / widżetu (obecnie spacje `"   "` i `<script>` zwracają **HTTP `500`**, nieistniejący kod zwraca nieobsłużone `HTTP 400`, a UI pokazuje `"Coś poszło nie tak, spróbuj ponownie później."`).
-- Po poprawce błędu test ten samoczynnie **zaświeci na zielono (`4 passed`)** bez zmian w kodzie. Do czasu wdrożenia poprawki codzienne pipeline'y CI wymagające statusu `0` powinny uruchamiać `npm run test:ci`.
+- Po poprawce błędu test ten samoczynnie **zaświeci na zielono** bez zmian w kodzie. Do czasu wdrożenia poprawki codzienne pipeline'y CI wymagające statusu `0` powinny uruchamiać `npm run test:ci`
