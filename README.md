@@ -1,6 +1,7 @@
-# Telemedi E2E — Konsultacja z receptą i regresja (Playwright + TS)
+# Testy E2E dla Telemedi — Automatyzacja umówienia konsultacji z receptą i regresja
 
-Testy E2E w Playwright `1.66.1` + TypeScript (lekki wzorzec POM, Node `>=20`) dla `https://testyautomatyczne.telemedi.com/pl`.
+Testy E2E w Playwright 1.66.1 + TypeScript (Node version >=20) z użyciem POM.  
+Testowany portal: https://testyautomatyczne.telemedi.com/pl.
 
 ## Zawartość projektu
 - `src/config/` — `testData.ts` (dane i `.env`/CI), `globalSetup.ts` (blokada `--workers > 1`), `loginCircuitBreaker.ts` (ochrona konta wspólnego).
