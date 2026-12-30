@@ -15,8 +15,8 @@ Testy E2E w Playwright `1.66.1` + TypeScript (lekki wzorzec POM, Node `>=20`) dl
 
 ## Instalacja i uruchomienie
 ```bash
-git clone <url-repozytorium> && cd telemedi-playwright-tests
-cp .env.example .env    # w CI ustaw sekrety TELEMEDI_EMAIL i TELEMEDI_PASSWORD bez pliku .env
+git clone https://github.com/lkobierski/telemedi-playwright-tests.git && cd telemedi-playwright-tests
+cp .env.example .env    # (cmd.exe: copy) w CI ustaw sekrety TELEMEDI_EMAIL i TELEMEDI_PASSWORD
 npm ci                  # lub npm install (postinstall instaluje Chromium)
 npm test                # pełny zestaw: dziś 3 passed, 1 failed (test @known-bug ma prawo failować)
 npm run test:ci         # bramka CI pomijająca @known-bug (--grep-invert @known-bug -> zielone 3/3)
