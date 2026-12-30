@@ -8,6 +8,11 @@ Testy E2E w Playwright `1.66.1` + TypeScript (lekki wzorzec POM, Node `>=20`) dl
 - `tests/l_kobierski_test.spec.ts` — 3 testy ścieżki receptowej (`59.00 PLN`, `0 PLN*`, `Anuluj`) oraz 1 test regresyjny `@known-bug` dla `Wizyta zdalna`.
 - `playwright.config.ts` — `workers: 1`, `retries: 0`, `forbidOnly: !!process.env.CI`, `timezoneId: 'Europe/Warsaw'`.
 
+## Testy z Zadania 1 (`tests/l_kobierski_test.spec.ts`)
+- **Test 1 (`Umów za 59.00 PLN` — happy path):** przejście ścieżki receptowej (`Alergia` -> `Allertec`), potwierdzenie przekazania płatności do `tpay.com` (bez opłacania), weryfikacja wizyty na `Konsultacje` i anulowanie przez API.
+- **Test 2 (`Umów za 0 PLN*`):** sprawdzenie, czy niedziałająca/wyłączona opcja bezpłatnej wizyty po potwierdzeniu danych jest poprawnie obsługiwana (ekran błędu) i nie tworzy nowej konsultacji ani płatności.
+- **Test 3 (`Anuluj`):** sprawdzenie wyszukania i wyboru leku przez wyszukiwarkę oraz czy anulowanie w podsumowaniu cofa do formularza bez utworzenia wizyty i przekierowania do płatności.
+
 ## Instalacja i uruchomienie
 ```bash
 git clone <url-repozytorium> && cd telemedi-playwright-tests
